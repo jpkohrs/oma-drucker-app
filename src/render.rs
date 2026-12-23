@@ -19,7 +19,18 @@ pub struct Options {
 }
 
 pub const PREVIEW: Options = Options { dpi: 100.0, filter: FilterType::Triangle, hints: true };
+/// The check screen: exactly the paper, nothing added.
+pub const CHECK: Options = Options { hints: false, ..PREVIEW };
 pub const PRINT: Options = Options { dpi: 300.0, filter: FilterType::CatmullRom, hints: false };
+
+/// What the sheet looks like in black and white. Used on screen and for printing.
+pub fn to_grey(img: &mut RgbaImage) {
+    use image::Pixel;
+    for p in img.pixels_mut() {
+        let l = p.to_luma().0[0];
+        *p = Rgba([l, l, l, p.0[3]]);
+    }
+}
 
 fn px(mm: f32, dpi: f32) -> i64 {
     (mm / 25.4 * dpi).round() as i64
@@ -135,9 +146,19 @@ mod tests {
         let sheet = &sheets(&photos, &[0], &s)[0];
         let mut src = |_| solid(30, 20, [0, 0, 255, 255]);
         let screen = render_sheet(sheet, &PREVIEW, &mut src).unwrap();
-        let paper = render_sheet(sheet, &Options { hints: false, ..PREVIEW }, &mut src).unwrap();
+        let paper = render_sheet(sheet, &CHECK, &mut src).unwrap();
         let has_hint = |img: &RgbaImage| img.pixels().any(|p| *p == HINT);
         assert!(has_hint(&screen));
         assert!(!has_hint(&paper));
+    }
+
+    #[test]
+    fn grey_has_no_color_and_keeps_white_white() {
+        let mut img = RgbaImage::from_pixel(2, 1, Rgba([200, 40, 90, 255]));
+        img.put_pixel(1, 0, PAPER);
+        to_grey(&mut img);
+        let [r, g, b, a] = img.get_pixel(0, 0).0;
+        assert!(r == g && g == b && a == 255 && r > 40 && r < 200);
+        assert_eq!(img.get_pixel(1, 0), &PAPER);
     }
 }

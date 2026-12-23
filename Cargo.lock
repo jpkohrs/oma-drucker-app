@@ -3461,7 +3461,7 @@ dependencies = [
 
 [[package]]
 name = "oma-drucker"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "image",
@@ -4518,6 +4518,7 @@ dependencies = [
  "const-field-offset",
  "i-slint-backend-linuxkms",
  "i-slint-backend-selector",
+ "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",
@@ -4525,6 +4526,7 @@ dependencies = [
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
+ "raw-window-handle",
  "slint-macros",
  "vtable",
 ]

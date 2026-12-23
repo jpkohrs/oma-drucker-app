@@ -12,6 +12,37 @@ export struct Entry {
     broken: bool,
     selected: bool,
     badge: string,
+    photo: int, // its number inside the program, -1 for folders
+    peek: [image], // up to two photos from inside a folder
+}
+
+/// A photo on a sheet: which one, and where in 0..1 of the sheet.
+export struct SheetSlot {
+    photo: int,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+}
+
+export struct SheetView {
+    image: image,
+    slots: [SheetSlot], // empty = photos cannot be moved
+}
+
+export struct Dragged {
+    photo: int, // -1 = there is no photo at this point
+    picture: image,
+}
+
+/// The photo that is stuck to the mouse right now. x/y are window coordinates.
+global Drag {
+    in-out property <bool> active;
+    in-out property <Dragged> what;
+    in-out property <length> x;
+    in-out property <length> y;
+    /// An unsteady hand moves a little while clicking; that is not dragging yet.
+    out property <length> threshold: 12px;
 }
 
 global Theme {
@@ -178,6 +209,7 @@ component LayoutButton inherits Rectangle {
 }
 
 component PrintButton inherits Rectangle {
+    in property <string> text: "Drucken";
     in property <string> sub;
     in property <bool> enabled;
     in property <bool> busy;
@@ -190,7 +222,7 @@ component PrintButton inherits Rectangle {
     VerticalLayout {
         alignment: center;
         Text {
-            text: root.busy ? "Wird vorbereitet" : "Drucken";
+            text: root.busy ? "Wird vorbereitet" : root.text;
             horizontal-alignment: center;
             font-size: 24px;
             font-weight: 700;
@@ -349,6 +381,8 @@ component Gallery inherits ScrollView {
     /// Changes whenever another folder is opened; scrolls back to the top.
     in property <string> folder;
     callback open(int);
+    /// A photo was dragged and let go at Drag.x/Drag.y, wherever that is.
+    callback dropped();
     property <length> gap: 10px;
     property <int> cols: Math.max(1, Math.floor((self.visible-width + self.gap) / (124px + self.gap)));
     property <length> cell: (self.visible-width - (self.cols - 1) * self.gap) / self.cols;
@@ -368,12 +402,13 @@ component Gallery inherits ScrollView {
         background: e.is-folder ? Theme.folder-tile : Theme.placeholder;
 
         if e.is-folder: Rectangle {
-            property <length> icon-w: Math.min(64px, parent.width * 0.5);
+            property <length> icon-w: Math.min(110px, parent.width * 0.78);
+            property <length> icon-h: self.icon-w * 0.66;
             Rectangle {
                 x: (parent.width - parent.icon-w) / 2;
-                y: parent.height * 0.16;
+                y: 6px;
                 width: parent.icon-w;
-                height: parent.icon-w * 0.75;
+                height: parent.icon-h;
                 Rectangle {
                     x: 0;
                     y: 0;
@@ -385,9 +420,32 @@ component Gallery inherits ScrollView {
 
                 Rectangle {
                     x: 0;
-                    y: parent.height * 0.15;
+                    y: parent.height * 0.12;
                     width: parent.width;
-                    height: parent.height * 0.85;
+                    height: parent.height * 0.88;
+                    border-radius: 4px;
+                    background: e.peek.length > 0 ? Theme.folder-back : Theme.folder;
+                }
+
+                // Photos sticking out of the folder, like in Explorer.
+                for picture[n] in e.peek: Rectangle {
+                    x: e.peek.length == 1 ? parent.width * 0.16 : parent.width * (0.05 + n * 0.46);
+                    y: parent.height * (0.04 + n * 0.06);
+                    width: parent.width * (e.peek.length == 1 ? 0.68 : 0.44);
+                    height: parent.height * 0.82;
+                    background: white;
+                    Image {
+                        x: 2px;
+                        y: 2px;
+                        width: parent.width - 4px;
+                        height: parent.height - 4px;
+                        source: picture;
+                        image-fit: cover;
+                    }
+                }
+                if e.peek.length > 0: Rectangle {
+                    y: parent.height * 0.76;
+                    height: parent.height * 0.24;
                     border-radius: 4px;
                     background: Theme.folder;
                 }
@@ -395,9 +453,9 @@ component Gallery inherits ScrollView {
 
             Text {
                 x: 6px;
-                y: parent.height * 0.16 + parent.icon-w * 0.75 + 6px;
+                y: 6px + parent.icon-h + 4px;
                 width: parent.width - 12px;
-                height: parent.height - self.y - 6px;
+                height: parent.height - self.y - 2px;
                 text: e.name;
                 color: Theme.ink;
                 font-size: 16px;
@@ -454,14 +512,33 @@ component Gallery inherits ScrollView {
                     root.open(i);
                 }
             }
+            moved => {
+                if (!Drag.active && self.pressed && e.loaded && !e.is-folder && (Math.abs(self.mouse-x - self.pressed-x) > Drag.threshold || Math.abs(self.mouse-y - self.pressed-y) > Drag.threshold)) {
+                    Drag.what = { photo: e.photo, picture: e.image };
+                    Drag.active = true;
+                }
+                Drag.x = self.absolute-position.x + self.mouse-x;
+                Drag.y = self.absolute-position.y + self.mouse-y;
+            }
+            pointer-event(event) => {
+                if (Drag.active && event.kind != PointerEventKind.move && event.kind != PointerEventKind.down) {
+                    Drag.active = false;
+                    if (event.kind == PointerEventKind.up) {
+                        root.dropped();
+                    }
+                }
+            }
         }
     }
 }
 
 component SheetsView inherits ScrollView {
-    in property <[image]> sheets;
+    in property <[SheetView]> sheets;
     in property <bool> landscape;
     in property <string> empty-text;
+    pure callback photo-at(int, float, float) -> Dragged;
+    callback photo-dropped(int, int, float, float);
+    callback take-out(int);
     property <float> aspect: root.landscape ? 297 / 210 : 210 / 297;
     property <length> label-h: root.sheets.length > 1 ? 32px : 0px;
     // Each sheet fits the visible area completely: no scrolling to see one whole page.
@@ -470,6 +547,61 @@ component SheetsView inherits ScrollView {
     property <length> step: self.sh + self.label-h + 18px;
     content-width: self.visible-width;
     content-height: Math.max(1, root.sheets.length) * self.step + 8px;
+
+    property <bool> under-mouse: Drag.x >= self.absolute-position.x && Drag.x < self.absolute-position.x + self.width && Drag.y >= self.absolute-position.y && Drag.y < self.absolute-position.y + self.height;
+
+    function sheet-at(y: length) -> int {
+        return Math.floor((y - 8px) / root.step);
+    }
+    function fraction-y(y: length) -> float {
+        return (y - 8px - root.sheet-at(y) * root.step) / root.sh;
+    }
+    /// Let go of the dragged photo; does nothing if that is not over the sheets.
+    public function drop() {
+        if (root.under-mouse) {
+            root.photo-dropped(Drag.what.photo, root.sheet-at(Drag.y - grab.absolute-position.y), (Drag.x - grab.absolute-position.x) / root.sw, root.fraction-y(Drag.y - grab.absolute-position.y));
+        }
+    }
+
+    // Dragging to another sheet: scroll while the mouse is near the edge.
+    Timer {
+        interval: 16ms;
+        running: Drag.active && root.under-mouse && root.sheets.length > 1;
+        triggered => {
+            if (Drag.y < root.absolute-position.y + 50px) {
+                root.content-y = Math.min(0px, root.content-y + 9px);
+            } else if (Drag.y > root.absolute-position.y + root.height - 50px) {
+                root.content-y = Math.max(root.visible-height - root.content-height, root.content-y - 9px);
+            }
+        }
+    }
+
+    // One area for all sheets, below them: redrawing a sheet must not end a drag.
+    grab := TouchArea {
+        x: (root.visible-width - root.sw) / 2;
+        y: 0;
+        width: root.sw;
+        height: root.content-height;
+        mouse-cursor: root.sheets.length > 0 && root.sheets[0].slots.length > 0 ? MouseCursor.grab : MouseCursor.default;
+        moved => {
+            if (!Drag.active && self.pressed && (Math.abs(self.mouse-x - self.pressed-x) > Drag.threshold || Math.abs(self.mouse-y - self.pressed-y) > Drag.threshold)) {
+                if (root.sheets.length > 0 && root.sheets[0].slots.length > 0) {
+                    Drag.what = root.photo-at(root.sheet-at(self.pressed-y), self.pressed-x / root.sw, root.fraction-y(self.pressed-y));
+                    Drag.active = Drag.what.photo >= 0;
+                }
+            }
+            Drag.x = self.absolute-position.x + self.mouse-x;
+            Drag.y = self.absolute-position.y + self.mouse-y;
+        }
+        pointer-event(event) => {
+            if (Drag.active && event.kind != PointerEventKind.move && event.kind != PointerEventKind.down) {
+                Drag.active = false;
+                if (event.kind == PointerEventKind.up) {
+                    root.drop();
+                }
+            }
+        }
+    }
 
     if root.sheets.length == 0: Rectangle {
         x: (root.visible-width - root.sw) / 2;
@@ -502,7 +634,42 @@ component SheetsView inherits ScrollView {
             Image {
                 width: parent.width;
                 height: parent.height;
-                source: s;
+                source: s.image;
+            }
+
+            for slot in s.slots: Rectangle {
+                x: slot.x * parent.width;
+                y: slot.y * parent.height;
+                width: slot.w * parent.width;
+                height: slot.h * parent.height;
+                property <bool> moving: Drag.active && Drag.what.photo == slot.photo;
+                property <bool> target: Drag.active && !self.moving && root.under-mouse && Drag.x >= self.absolute-position.x && Drag.x < self.absolute-position.x + self.width && Drag.y >= self.absolute-position.y && Drag.y < self.absolute-position.y + self.height;
+                background: self.moving ? #ffffffb0 : transparent;
+                border-width: self.target ? 5px : 0px;
+                border-color: Theme.accent;
+                if !Drag.active: Rectangle {
+                    x: parent.width - self.width - 4px;
+                    y: 4px;
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 17px;
+                    border-width: 2px;
+                    border-color: white;
+                    background: cross.has-hover ? Theme.warn : #1f2933c0;
+                    Text {
+                        text: "×";
+                        color: white;
+                        font-size: 26px;
+                        font-weight: 700;
+                    }
+
+                    cross := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.take-out(slot.photo);
+                        }
+                    }
+                }
             }
         }
 
@@ -522,7 +689,7 @@ component WorkScreen inherits VerticalLayout {
     in property <bool> can-go-back;
     in property <string> folder-note;
     in property <string> selection-text;
-    in property <[image]> sheets;
+    in property <[SheetView]> sheets;
     in property <bool> has-empty-spots;
     in property <int> per-sheet;
     in property <bool> repeat;
@@ -536,6 +703,9 @@ component WorkScreen inherits VerticalLayout {
     in property <bool> has-selection;
     in property <bool> can-undo;
 
+    pure callback photo-at(int, float, float) -> Dragged;
+    callback photo-dropped(int, int, float, float);
+    callback take-out(int);
     callback leave-mode();
     callback open-entry(int);
     callback go-back();
@@ -667,6 +837,9 @@ component WorkScreen inherits VerticalLayout {
                     open(i) => {
                         root.open-entry(i);
                     }
+                    dropped => {
+                        view.drop();
+                    }
                 }
 
                 // Fixed height and one button at a time: nothing may move under the mouse.
@@ -726,17 +899,26 @@ component WorkScreen inherits VerticalLayout {
                     }
 
                     Text {
-                        text: root.has-empty-spots ? "Die gestrichelten Felder bleiben auf dem Papier leer." : "Genau so kommt das Blatt aus dem Drucker.";
+                        text: root.sheets.length > 0 && !root.repeat ? (root.has-empty-spots ? "Foto ziehen = Platz tauschen. × = weglassen. Gestrichelt = leer." : "Foto ziehen = Platz tauschen. × = weglassen.") : "Genau so kommt das Blatt aus dem Drucker.";
                         color: Theme.soft;
                         font-size: 16px;
                         wrap: word-wrap;
                     }
 
-                    SheetsView {
+                    view := SheetsView {
                         vertical-stretch: 1;
                         sheets: root.sheets;
                         landscape: root.landscape;
-                        empty-text: root.repeat ? "Welches Foto soll mehrmals aufs Blatt?\nBitte links ein Foto anklicken." : "Noch leer.\nBitte links Fotos anklicken.";
+                        photo-at(sheet, x, y) => {
+                            root.photo-at(sheet, x, y)
+                        }
+                        photo-dropped(photo, sheet, x, y) => {
+                            root.photo-dropped(photo, sheet, x, y);
+                        }
+                        take-out(photo) => {
+                            root.take-out(photo);
+                        }
+                        empty-text: root.repeat ? "Welches Foto soll mehrmals aufs Blatt?\nBitte links ein Foto anklicken." : "Noch leer.\nBitte links Fotos anklicken oder hierher ziehen.";
                     }
                 }
 
@@ -801,6 +983,260 @@ component WorkScreen inherits VerticalLayout {
     }
 }
 
+/// The last look before paper is used. Replaces the Windows print dialog, which
+/// has no preview and hides whether it prints in color.
+/// "Jetzt drucken" is at the bottom, away from the "Drucken" button that leads here.
+component CheckScreen inherits VerticalLayout {
+    in property <[SheetView]> sheets;
+    in property <bool> landscape;
+    in property <[string]> printers;
+    in property <int> printer;
+    in property <bool> ready;
+    in property <bool> can-color;
+    in property <bool> in-color;
+    in property <int> copies;
+    in property <bool> locked;
+    in property <bool> printing;
+    in property <string> print-sub;
+    in property <string> status;
+    in property <bool> status-is-error;
+    callback leave();
+    callback choose-printer(int);
+    callback set-color(bool);
+    callback change-copies(bool);
+    callback paper-settings();
+    callback print-now();
+
+    padding: 14px;
+    spacing: 12px;
+    HorizontalLayout {
+        height: 66px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            NavButton {
+                text: "← Zurück";
+                enabled: !root.locked;
+                clicked => {
+                    root.leave();
+                }
+            }
+        }
+
+        Text {
+            text: "Alles richtig so?";
+            font-size: 26px;
+            font-weight: 700;
+            color: Theme.ink;
+            vertical-alignment: center;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            min-width: 100px;
+            text: root.status;
+            color: root.status-is-error ? Theme.warn : Theme.ink;
+            font-size: 17px;
+            font-weight: 600;
+            overflow: elide;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 14px;
+        vertical-stretch: 1;
+        Panel {
+            horizontal-stretch: 1;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                Text {
+                    text: root.in-color ? "So kommt es aus dem Drucker: farbig" : "So kommt es aus dem Drucker: schwarz-weiß";
+                    font-size: 21px;
+                    font-weight: 700;
+                    color: Theme.ink;
+                }
+
+                SheetsView {
+                    vertical-stretch: 1;
+                    sheets: root.sheets;
+                    landscape: root.landscape;
+                }
+            }
+        }
+
+        Panel {
+            width: 380px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                Text {
+                    text: "Drucker";
+                    font-weight: 700;
+                    color: Theme.ink;
+                }
+
+                // If there are more, half of the next one shows that the list goes on.
+                ScrollView {
+                    property <int> room: root.height < 680px ? 2 : 3;
+                    height: (root.printers.length > self.room ? self.room + 0.5 : Math.max(1, root.printers.length)) * 50px - 6px;
+                    content-width: self.visible-width;
+                    content-height: Math.max(1, root.printers.length) * 50px - 6px;
+                    if root.printers.length == 0: Text {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: 44px;
+                        text: root.status-is-error ? "Kein Drucker gefunden" : "Drucker wird gesucht …";
+                        color: Theme.soft;
+                        vertical-alignment: center;
+                    }
+                    for name[i] in root.printers: Rectangle {
+                        y: i * 50px;
+                        x: 0;
+                        width: parent.width - (root.printers.length > 2 ? 16px : 0px);
+                        height: 44px;
+                        border-radius: 10px;
+                        border-width: 2px;
+                        border-color: i == root.printer ? Theme.accent : Theme.line;
+                        background: i == root.printer ? Theme.accent-weak : white;
+                        Text {
+                            x: 12px;
+                            width: parent.width - 24px;
+                            text: (i == root.printer ? "✓ " : "") + name;
+                            color: Theme.ink;
+                            font-size: 16px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.choose-printer(i);
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.can-color ? "Farbe" : "Dieser Drucker druckt nur schwarz-weiß";
+                    font-weight: 700;
+                    color: Theme.ink;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    for c in root.can-color ? [true, false] : [false]: Rectangle {
+                        horizontal-stretch: 1;
+                        height: 64px;
+                        border-radius: 10px;
+                        border-width: 2px;
+                        border-color: root.in-color == c ? Theme.accent : Theme.line;
+                        background: root.in-color == c ? Theme.accent-weak : white;
+                        HorizontalLayout {
+                            alignment: center;
+                            for shade in c ? [#d64541, #f2c041, #2e7d32, #1d63a8] : [#222222, #666666, #999999, #cccccc]: Rectangle {
+                                width: 22px;
+                                Rectangle {
+                                    y: 9px;
+                                    width: 18px;
+                                    height: 18px;
+                                    border-radius: 9px;
+                                    background: shade;
+                                }
+                            }
+                        }
+
+                        Text {
+                            y: 33px;
+                            text: c ? "Farbig" : "Schwarz-weiß";
+                            color: Theme.ink;
+                            font-size: 17px;
+                            font-weight: 600;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.set-color(c);
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.sheets.length > 1 ? "Wie oft drucken? (alle " + root.sheets.length + " Blätter)" : "Wie oft drucken?";
+                    font-weight: 700;
+                    color: Theme.ink;
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    NavButton {
+                        width: 56px;
+                        text: "−";
+                        enabled: root.copies > 1 && !root.locked;
+                        clicked => {
+                            root.change-copies(false);
+                        }
+                    }
+
+                    Text {
+                        width: 60px;
+                        text: root.copies + "-mal";
+                        font-size: 20px;
+                        font-weight: 700;
+                        color: Theme.ink;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    NavButton {
+                        width: 56px;
+                        text: "+";
+                        enabled: !root.locked;
+                        clicked => {
+                            root.change-copies(true);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    NavButton {
+                        text: "Fotopapier und Qualität …";
+                        enabled: root.ready && !root.locked;
+                        clicked => {
+                            root.paper-settings();
+                        }
+                    }
+                }
+
+                PrintButton {
+                    width: 352px;
+                    text: "Jetzt drucken";
+                    sub: root.print-sub;
+                    enabled: root.ready && !root.locked;
+                    busy: root.printing;
+                    clicked => {
+                        root.print-now();
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "Fotos drucken";
     icon: @image-url("../assets/icon.svg");
@@ -818,7 +1254,7 @@ export component AppWindow inherits Window {
     in property <bool> can-go-back;
     in property <string> folder-note;
     in property <string> selection-text;
-    in property <[image]> sheets;
+    in property <[SheetView]> sheets;
     in property <bool> has-empty-spots;
     in property <int> per-sheet; // 0 = Automatisch
     in property <bool> repeat;
@@ -832,7 +1268,28 @@ export component AppWindow inherits Window {
     in property <bool> has-selection;
     in property <bool> can-undo;
 
+    in property <string> start-note; // about photos dropped on the start screen
+    in property <bool> files-hovering; // files from Explorer are held over the window
+    in property <bool> checking; // the screen before printing
+    in property <[string]> printers;
+    in property <int> printer;
+    in property <bool> printer-ready;
+    in property <bool> can-color;
+    in property <bool> in-color;
+    in property <int> copies;
+    in property <bool> check-locked;
+    in property <string> check-sub;
+
+    callback leave-check();
+    callback choose-printer(int);
+    callback set-color(bool);
+    callback change-copies(bool);
+    callback paper-settings();
+    callback print-now();
     callback choose-mode(int);
+    pure callback photo-at(int, float, float) -> Dragged;
+    callback photo-dropped(int, int, float, float);
+    callback take-out(int);
     callback leave-mode();
     callback open-entry(int);
     callback go-back();
@@ -853,6 +1310,13 @@ export component AppWindow inherits Window {
             horizontal-alignment: center;
             font-size: 36px;
             font-weight: 700;
+            color: Theme.ink;
+        }
+
+        if root.start-note != "": Text {
+            text: root.start-note;
+            horizontal-alignment: center;
+            font-size: 19px;
             color: Theme.ink;
         }
 
@@ -898,7 +1362,9 @@ export component AppWindow inherits Window {
             }
         }
     }
+    // The work screen stays underneath, so the gallery keeps its scroll position.
     if root.mode != 0: WorkScreen {
+        visible: !root.checking;
         width: 100%;
         height: 100%;
         collage: root.mode == 2;
@@ -922,6 +1388,15 @@ export component AppWindow inherits Window {
         can-undo: root.can-undo;
         leave-mode => {
             root.leave-mode();
+        }
+        photo-at(sheet, x, y) => {
+            root.photo-at(sheet, x, y)
+        }
+        photo-dropped(photo, sheet, x, y) => {
+            root.photo-dropped(photo, sheet, x, y);
+        }
+        take-out(photo) => {
+            root.take-out(photo);
         }
         open-entry(i) => {
             root.open-entry(i);
@@ -952,6 +1427,73 @@ export component AppWindow inherits Window {
         }
         print => {
             root.print();
+        }
+    }
+    if root.checking: CheckScreen {
+        width: 100%;
+        height: 100%;
+        sheets: root.sheets;
+        landscape: root.landscape;
+        printers: root.printers;
+        printer: root.printer;
+        ready: root.printer-ready;
+        can-color: root.can-color;
+        in-color: root.in-color;
+        copies: root.copies;
+        locked: root.check-locked;
+        printing: root.printing;
+        print-sub: root.check-sub;
+        status: root.status;
+        status-is-error: root.status-is-error;
+        leave => {
+            root.leave-check();
+        }
+        choose-printer(i) => {
+            root.choose-printer(i);
+        }
+        set-color(c) => {
+            root.set-color(c);
+        }
+        change-copies(more) => {
+            root.change-copies(more);
+        }
+        paper-settings => {
+            root.paper-settings();
+        }
+        print-now => {
+            root.print-now();
+        }
+    }
+    if Drag.active: Rectangle {
+        x: Drag.x - self.width / 2;
+        y: Drag.y - self.height / 2;
+        width: 130px;
+        height: 130px;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: Drag.what.picture;
+            image-fit: contain;
+            opacity: 0.85;
+        }
+    }
+    if root.files-hovering && !root.checking: Rectangle {
+        background: #e2eefaee;
+        Rectangle {
+            x: 20px;
+            y: 20px;
+            width: parent.width - 40px;
+            height: parent.height - 40px;
+            border-width: 5px;
+            border-radius: 16px;
+            border-color: Theme.accent;
+        }
+
+        Text {
+            text: "Fotos hier loslassen";
+            font-size: 36px;
+            font-weight: 700;
+            color: Theme.accent;
         }
     }
 }

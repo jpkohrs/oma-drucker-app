@@ -60,6 +60,28 @@ pub fn list_dir(dir: &Path) -> Listing {
     Listing { folders, photos, unsupported, unreadable: false }
 }
 
+/// `None` if this is not a photo we can open.
+pub fn stamp(path: &Path) -> Option<Stamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    (meta.is_file() && has_extension(path, EXTENSIONS))
+        .then(|| (meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len()))
+}
+
+/// Up to two small photos from inside a folder, to show what is in it. If it only
+/// holds more folders, the photos come from the first of those that has some.
+pub fn peek(dir: &Path, max_edge: u32) -> Vec<RgbaImage> {
+    // Not endlessly: a few unreadable photos or empty folders, then give up.
+    let some = |photos: Vec<(PathBuf, Stamp)>| -> Vec<RgbaImage> {
+        photos.iter().take(6).filter_map(|(p, _)| load(p, max_edge).ok()).map(|(_, img)| img).take(2).collect()
+    };
+    let here = list_dir(dir);
+    let found = some(here.photos);
+    if !found.is_empty() {
+        return found;
+    }
+    here.folders.iter().take(6).map(|(_, sub)| some(list_dir(sub).photos)).find(|v| !v.is_empty()).unwrap_or_default()
+}
+
 /// Dot-files, Windows hidden/system items, and app libraries such as
 /// "Photos Library.photoslibrary" on macOS.
 fn is_hidden(name: &str, meta: &std::fs::Metadata) -> bool {

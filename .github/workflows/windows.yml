@@ -1,16 +1,42 @@
 name: windows-build
 on:
   push:
+    branches: ["**"]
   workflow_dispatch:
 jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: mkdir pdf
+      - run: cargo test --release -- --nocapture
+        env:
+          OMA_PDF_DIR: ${{ github.workspace }}\pdf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-pdf
+          path: pdf
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --release
+      - uses: Swatinem/rust-cache@v2
       - run: cargo build --release
+      - run: Copy-Item target/release/oma-drucker.exe oma-drucker.exe
       - uses: actions/upload-artifact@v4
         with:
           name: oma-drucker-windows
-          path: target/release/oma-drucker.exe
+          path: oma-drucker.exe
+      # The same program again, plus the test script that clicks through it.
+      - run: cargo build --release --features dev-script
+      - run: .github/smoke.ps1 -Exe target/release/oma-drucker.exe -Out smoke
+        timeout-minutes: 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-smoke
+          path: smoke

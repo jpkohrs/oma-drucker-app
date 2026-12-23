@@ -12,13 +12,19 @@ Rust + [Slint](https://slint.dev). The app opens with one question:
 - **Fertige Collage**: portrait or landscape paper, every photo upright and in its own
   shape, arranged in rows or columns to fill the page.
 
+Photos come in by clicking them, dragging them onto the sheet, or dropping files from
+Explorer anywhere on the window. On the sheet, dragging swaps two photos and × removes one.
+"Drucken" opens our own check screen (preview in color or grey, printer, copies) instead of
+the Windows print dialog, which has no preview for desktop programs like this one.
+
 ## Layout
 
 | File | What |
 |---|---|
 | `src/layout.rs` | Pure: photos + settings → sheets, both kinds of layout (unit-tested) |
+| `src/arrange.rs` | Pure: what a drop on the sheet does to the order (unit-tested) |
 | `src/render.rs` | Draws a sheet to a bitmap, same code for preview (100 dpi) and paper (300 dpi) |
-| `src/print.rs` | Windows: classic print dialog + GDI. Elsewhere: saves PNGs to the Desktop |
+| `src/print.rs` | Windows: printer list, driver settings, GDI output. Elsewhere: saves PNGs to the Desktop |
 | `src/photos.rs` | List one folder (subfolders A–Z, photos newest first), decode with EXIF orientation |
 | `src/clicks.rs` | Makes a double-click count as one click |
 | `src/main.rs` | App state, background loading, print thread |
@@ -36,7 +42,11 @@ cargo check --target x86_64-pc-windows-msvc   # type-check the Windows print cod
 
 Debug builds can be clicked through by script (see `dev_script` in `src/main.rs`):
 `OMA_SCRIPT="size 1280 640; click 400 300; wait; shot /tmp/a.png" cargo run`.
-`OMA_PRINT_DIR=/tmp` saves the "printed" sheets there instead of on the Desktop.
+`OMA_PRINT_DIR=/tmp` saves the "printed" sheets there instead of on the Desktop,
+`OMA_FAKE_PRINTERS="Epson|Laser"` fills the printer list.
+
+On every push GitHub runs the tests on Windows (including real prints into PDF files), clicks
+through the app there (`.github/smoke.ps1`) and keeps the screenshots as `windows-smoke`.
 
 ## Windows build
 

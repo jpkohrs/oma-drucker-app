@@ -20,6 +20,17 @@ pub enum Target {
     Landscape(bool),
     Clear,
     Undo,
+    PickFolder,
+    /// × on a photo on the sheet.
+    TakeOut(i32),
+    Print,
+    // On the check screen.
+    LeaveCheck,
+    PrinterName(usize),
+    Color(bool),
+    Copies(bool),
+    PaperSettings,
+    PrintNow,
 }
 
 #[derive(Default)]
