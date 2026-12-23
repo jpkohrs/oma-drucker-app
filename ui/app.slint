@@ -1,0 +1,957 @@
+// A start question (cut out / collage), then variant A from
+// prototype/collage-PROTOTYPE.html: photos left, live sheet right.
+// Readability rules: no text under 16px, outlines at least 3:1 on white.
+import { ScrollView } from "std-widgets.slint";
+
+/// One tile in the folder browser: a subfolder or a photo.
+export struct Entry {
+    is-folder: bool,
+    name: string,
+    image: image,
+    loaded: bool,
+    broken: bool,
+    selected: bool,
+    badge: string,
+}
+
+global Theme {
+    out property <color> ink: #1f2933;
+    out property <color> soft: #56616d;
+    out property <color> line: #7b8794;
+    out property <color> bg: #f3efe7;
+    out property <color> accent: #1d63a8;
+    out property <color> accent-weak: #e2eefa;
+    out property <color> warn: #a61b1b;
+    out property <color> go: #2e7d32;
+    out property <color> go-dark: #1d5e22;
+    out property <color> placeholder: #e8e4dc;
+    out property <color> folder: #f2c041;
+    out property <color> folder-back: #dba526;
+    out property <color> folder-tile: #fbf4e0;
+}
+
+component Panel inherits Rectangle {
+    background: white;
+    border-radius: 12px;
+    drop-shadow-blur: 6px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: #0000001a;
+}
+
+component StepTitle inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> text;
+    spacing: 10px;
+    alignment: start;
+    Rectangle {
+        width: 30px;
+        height: 30px;
+        border-radius: 15px;
+        background: Theme.accent;
+        Text {
+            text: root.number;
+            color: white;
+            font-size: 16px;
+            font-weight: 700;
+        }
+    }
+
+    Text {
+        text: root.text;
+        font-size: 21px;
+        font-weight: 700;
+        color: Theme.ink;
+        vertical-alignment: center;
+    }
+}
+
+component Toggle inherits Rectangle {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> checked;
+    callback clicked;
+    min-height: texts.preferred-height;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: root.checked ? Theme.accent : Theme.line;
+    background: root.checked ? Theme.accent-weak : white;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: 5px;
+                border-width: 2px;
+                border-color: root.checked ? Theme.accent : Theme.line;
+                background: root.checked ? Theme.accent : white;
+                Text {
+                    text: root.checked ? "✓" : "";
+                    color: white;
+                    font-weight: 700;
+                }
+            }
+        }
+
+        texts := VerticalLayout {
+            horizontal-stretch: 1;
+            padding-top: 9px;
+            padding-bottom: 9px;
+            alignment: center;
+            Text {
+                text: root.text;
+                color: Theme.ink;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.note != "": Text {
+                text: root.note;
+                color: Theme.soft;
+                font-size: 16px;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component LayoutButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    in property <bool> is-auto;
+    in property <int> cols: 1;
+    in property <int> rows: 1;
+    in property <bool> landscape;
+    callback clicked;
+    height: 84px;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: root.active ? Theme.accent : Theme.line;
+    background: root.active ? Theme.accent-weak : white;
+    property <color> mark: root.active ? Theme.accent : Theme.line;
+    if root.is-auto: Text {
+        y: 12px;
+        text: "★";
+        font-size: 26px;
+        color: root.mark;
+    }
+    if !root.is-auto: icon := Rectangle {
+        y: 10px;
+        width: root.landscape ? 38px : 28px;
+        height: root.landscape ? 28px : 38px;
+        border-width: 1.5px;
+        border-color: root.mark;
+        property <length> cw: (self.width - 6px - (root.cols - 1) * 2px) / root.cols;
+        property <length> ch: (self.height - 6px - (root.rows - 1) * 2px) / root.rows;
+        for i in root.cols * root.rows: Rectangle {
+            x: 3px + Math.mod(i, root.cols) * (icon.cw + 2px);
+            y: 3px + Math.floor(i / root.cols) * (icon.ch + 2px);
+            width: icon.cw;
+            height: icon.ch;
+            background: root.mark;
+        }
+    }
+    Text {
+        y: parent.height - self.height - 10px;
+        text: root.text;
+        font-size: 16px;
+        font-weight: 600;
+        color: Theme.ink;
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component PrintButton inherits Rectangle {
+    in property <string> sub;
+    in property <bool> enabled;
+    in property <bool> busy;
+    callback clicked;
+    property <color> on: root.enabled ? white : Theme.ink;
+    width: 270px;
+    height: 66px;
+    border-radius: 12px;
+    background: !root.enabled ? #d5dad7 : touch.has-hover ? Theme.go-dark : Theme.go;
+    VerticalLayout {
+        alignment: center;
+        Text {
+            text: root.busy ? "Wird vorbereitet" : "Drucken";
+            horizontal-alignment: center;
+            font-size: 24px;
+            font-weight: 700;
+            color: root.on;
+        }
+
+        Text {
+            text: root.sub;
+            horizontal-alignment: center;
+            font-size: 16px;
+            color: root.on;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// One of the two answers on the start screen: a picture, a name, one sentence.
+component ModeCard inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    callback clicked;
+    border-radius: 16px;
+    border-width: 3px;
+    border-color: touch.has-hover ? Theme.accent : Theme.line;
+    background: touch.has-hover ? Theme.accent-weak : white;
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        Rectangle {
+            vertical-stretch: 1;
+            @children
+        }
+
+        Text {
+            text: root.title;
+            horizontal-alignment: center;
+            font-size: 28px;
+            font-weight: 700;
+            color: Theme.ink;
+            wrap: word-wrap;
+        }
+
+        Text {
+            text: root.text;
+            horizontal-alignment: center;
+            font-size: 19px;
+            color: Theme.ink;
+            wrap: word-wrap;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// A tiny made-up photo: sky, sun and a hill.
+component TinyPhoto inherits Rectangle {
+    in property <color> sky: #a9d3ee;
+    in property <color> land: #6fa35b;
+    background: root.sky;
+    clip: true;
+    Rectangle {
+        x: parent.width * 0.68;
+        y: parent.height * 0.14;
+        width: Math.min(parent.width, parent.height) * 0.2;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #f7d354;
+    }
+
+    Rectangle {
+        x: 0;
+        y: parent.height * 0.62;
+        width: parent.width;
+        height: parent.height * 0.38;
+        background: root.land;
+    }
+}
+
+/// Little sheet for the start screen. Positions in percent of the sheet.
+component TinySheet inherits Rectangle {
+    in property <[{x: float, y: float, w: float, h: float, sky: color, land: color}]> photos;
+    in property <bool> cut-lines;
+    width: self.height * 210 / 297;
+    background: white;
+    border-width: 1px;
+    border-color: Theme.line;
+    drop-shadow-blur: 8px;
+    drop-shadow-color: #00000030;
+    for p in root.photos: Rectangle {
+        x: root.width * p.x / 100;
+        y: root.height * p.y / 100;
+        width: root.width * p.w / 100;
+        height: root.height * p.h / 100;
+        TinyPhoto {
+            sky: p.sky;
+            land: p.land;
+        }
+    }
+    for i in root.cut-lines ? 12 : 0: Rectangle {
+        x: (root.width - 2px) / 2;
+        y: root.height * (0.02 + i * 0.0815);
+        width: 2px;
+        height: root.height * 0.05;
+        background: Theme.warn;
+    }
+    for i in root.cut-lines ? 9 : 0: Rectangle {
+        x: root.width * (0.03 + i * 0.1085);
+        y: (root.height - 2px) / 2;
+        width: root.width * 0.07;
+        height: 2px;
+        background: Theme.warn;
+    }
+}
+
+component NavButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: label.preferred-width + 28px;
+    height: 44px;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: Theme.line;
+    background: touch.has-hover && root.enabled ? Theme.accent-weak : white;
+    opacity: root.enabled ? 1 : 0.55;
+    label := Text {
+        text: root.text;
+        color: Theme.ink;
+        font-weight: 600;
+        font-size: 16px;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Gallery inherits ScrollView {
+    in property <[Entry]> entries;
+    /// Changes whenever another folder is opened; scrolls back to the top.
+    in property <string> folder;
+    callback open(int);
+    property <length> gap: 10px;
+    property <int> cols: Math.max(1, Math.floor((self.visible-width + self.gap) / (124px + self.gap)));
+    property <length> cell: (self.visible-width - (self.cols - 1) * self.gap) / self.cols;
+    content-width: self.visible-width;
+    content-height: Math.ceil(self.entries.length / self.cols) * (self.cell + self.gap);
+    changed folder => {
+        self.content-y = 0;
+    }
+
+    for e[i] in root.entries: Rectangle {
+        x: Math.mod(i, root.cols) * (root.cell + root.gap);
+        y: Math.floor(i / root.cols) * (root.cell + root.gap);
+        width: root.cell;
+        height: root.cell;
+        border-radius: 8px;
+        clip: true;
+        background: e.is-folder ? Theme.folder-tile : Theme.placeholder;
+
+        if e.is-folder: Rectangle {
+            property <length> icon-w: Math.min(64px, parent.width * 0.5);
+            Rectangle {
+                x: (parent.width - parent.icon-w) / 2;
+                y: parent.height * 0.16;
+                width: parent.icon-w;
+                height: parent.icon-w * 0.75;
+                Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: parent.width * 0.45;
+                    height: parent.height * 0.3;
+                    border-radius: 3px;
+                    background: Theme.folder-back;
+                }
+
+                Rectangle {
+                    x: 0;
+                    y: parent.height * 0.15;
+                    width: parent.width;
+                    height: parent.height * 0.85;
+                    border-radius: 4px;
+                    background: Theme.folder;
+                }
+            }
+
+            Text {
+                x: 6px;
+                y: parent.height * 0.16 + parent.icon-w * 0.75 + 6px;
+                width: parent.width - 12px;
+                height: parent.height - self.y - 6px;
+                text: e.name;
+                color: Theme.ink;
+                font-size: 16px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: top;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+        }
+
+        if !e.is-folder: Image {
+            width: parent.width;
+            height: parent.height;
+            source: e.image;
+            image-fit: cover;
+        }
+
+        if e.broken: Text {
+            width: parent.width - 12px;
+            text: "Lässt sich nicht öffnen";
+            color: Theme.ink;
+            font-size: 16px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if e.selected: Rectangle {
+            border-radius: 8px;
+            border-width: 4px;
+            border-color: Theme.accent;
+        }
+
+        if e.badge != "": Rectangle {
+            x: parent.width - self.width - 6px;
+            y: 6px;
+            width: Math.max(32px, badge.preferred-width + 16px);
+            height: 32px;
+            border-radius: 16px;
+            border-width: 2px;
+            border-color: white;
+            background: Theme.accent;
+            badge := Text {
+                text: e.badge;
+                color: white;
+                font-size: 17px;
+                font-weight: 700;
+            }
+        }
+        TouchArea {
+            mouse-cursor: e.is-folder || e.loaded ? pointer : default;
+            clicked => {
+                if (e.is-folder || e.loaded) {
+                    root.open(i);
+                }
+            }
+        }
+    }
+}
+
+component SheetsView inherits ScrollView {
+    in property <[image]> sheets;
+    in property <bool> landscape;
+    in property <string> empty-text;
+    property <float> aspect: root.landscape ? 297 / 210 : 210 / 297;
+    property <length> label-h: root.sheets.length > 1 ? 32px : 0px;
+    // Each sheet fits the visible area completely: no scrolling to see one whole page.
+    property <length> sw: Math.min(self.visible-width - 24px, (self.visible-height - 26px - self.label-h) * self.aspect);
+    property <length> sh: self.sw / self.aspect;
+    property <length> step: self.sh + self.label-h + 18px;
+    content-width: self.visible-width;
+    content-height: Math.max(1, root.sheets.length) * self.step + 8px;
+
+    if root.sheets.length == 0: Rectangle {
+        x: (root.visible-width - root.sw) / 2;
+        y: 8px;
+        width: root.sw;
+        height: root.sh;
+        background: white;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #00000030;
+        Text {
+            width: parent.width - 48px;
+            text: root.empty-text;
+            color: Theme.soft;
+            font-size: 18px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    for s[i] in root.sheets: Rectangle {
+        x: (root.visible-width - root.sw) / 2;
+        y: 8px + i * root.step;
+        width: root.sw;
+        height: root.sh + root.label-h;
+        Rectangle {
+            y: 0;
+            height: root.sh;
+            background: white;
+            drop-shadow-blur: 10px;
+            drop-shadow-color: #00000030;
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: s;
+            }
+        }
+
+        if root.sheets.length > 1: Text {
+            y: root.sh + 6px;
+            text: "Blatt " + (i + 1) + " von " + root.sheets.length;
+            color: Theme.soft;
+            font-size: 16px;
+        }
+    }
+}
+
+component WorkScreen inherits VerticalLayout {
+    in property <bool> collage;
+    in property <[Entry]> entries;
+    in property <string> folder-title;
+    in property <bool> can-go-back;
+    in property <string> folder-note;
+    in property <string> selection-text;
+    in property <[image]> sheets;
+    in property <bool> has-empty-spots;
+    in property <int> per-sheet;
+    in property <bool> repeat;
+    in property <bool> equal-size;
+    in property <bool> landscape;
+    in property <string> print-sub;
+    in property <bool> can-print;
+    in property <bool> printing;
+    in property <string> status;
+    in property <bool> status-is-error;
+    in property <bool> has-selection;
+    in property <bool> can-undo;
+
+    callback leave-mode();
+    callback open-entry(int);
+    callback go-back();
+    callback pick-folder();
+    callback set-per-sheet(int);
+    callback toggle-repeat();
+    callback toggle-equal-size();
+    callback set-landscape(bool);
+    callback clear();
+    callback undo();
+    callback print();
+
+    property <[{label: string, value: int, cols: int, rows: int}]> layouts: [
+        { label: "Automatisch", value: 0, cols: 1, rows: 1 },
+        { label: "1 pro Blatt", value: 1, cols: 1, rows: 1 },
+        { label: "2 pro Blatt", value: 2, cols: 1, rows: 2 },
+        { label: "4 pro Blatt", value: 4, cols: 2, rows: 2 },
+        { label: "6 pro Blatt", value: 6, cols: 2, rows: 3 },
+        { label: "9 pro Blatt", value: 9, cols: 3, rows: 3 },
+    ];
+    property <[{label: string, value: int, cols: int, rows: int}]> repeats: [
+        { label: "2-mal", value: 2, cols: 1, rows: 2 },
+        { label: "4-mal", value: 4, cols: 2, rows: 2 },
+        { label: "6-mal", value: 6, cols: 2, rows: 3 },
+        { label: "9-mal", value: 9, cols: 3, rows: 3 },
+    ];
+
+    padding: 14px;
+    spacing: 12px;
+    HorizontalLayout {
+        // Fixed: a message must not push the page down under the mouse.
+        height: 66px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            NavButton {
+                text: "← Andere Auswahl";
+                clicked => {
+                    root.leave-mode();
+                }
+            }
+        }
+
+        // In a small window the message matters more than the title.
+        if root.status == "" || root.width >= 1200px: Text {
+            text: root.collage ? "Fertige Collage" : "Fotos zum Ausschneiden";
+            font-size: 26px;
+            font-weight: 700;
+            color: Theme.ink;
+            vertical-alignment: center;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            min-width: 100px;
+            text: root.status;
+            color: root.status-is-error ? Theme.warn : Theme.ink;
+            font-size: 17px;
+            font-weight: 600;
+            overflow: elide;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+
+        PrintButton {
+            sub: root.print-sub;
+            enabled: root.can-print;
+            busy: root.printing;
+            clicked => {
+                root.print();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 14px;
+        vertical-stretch: 1;
+        Panel {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            min-width: 330px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                StepTitle {
+                    number: "1";
+                    text: "Fotos auswählen";
+                }
+
+                Text {
+                    text: root.repeat ? "Klicken Sie das Foto an, das mehrmals aufs Blatt soll." : root.has-selection ? "Nochmal anklicken = Foto wieder weglassen." : "Foto anklicken = auswählen. Ordner anklicken = öffnen.";
+                    color: Theme.soft;
+                    font-size: 16px;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    NavButton {
+                        text: "← Zurück";
+                        enabled: root.can-go-back;
+                        clicked => {
+                            root.go-back();
+                        }
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.folder-title;
+                        color: Theme.ink;
+                        font-size: 18px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                if root.folder-note != "": Text {
+                    text: root.folder-note;
+                    color: Theme.ink;
+                    font-size: 16px;
+                    wrap: word-wrap;
+                }
+                Gallery {
+                    vertical-stretch: 1;
+                    entries: root.entries;
+                    folder: root.folder-title;
+                    open(i) => {
+                        root.open-entry(i);
+                    }
+                }
+
+                // Fixed height and one button at a time: nothing may move under the mouse.
+                HorizontalLayout {
+                    height: 48px;
+                    spacing: 10px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.selection-text;
+                        color: Theme.ink;
+                        font-size: 17px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+
+                    if root.can-undo || root.has-selection: VerticalLayout {
+                        alignment: center;
+                        NavButton {
+                            text: root.can-undo ? "Rückgängig" : "Auswahl aufheben";
+                            clicked => {
+                                if (root.can-undo) {
+                                    root.undo();
+                                } else {
+                                    root.clear();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    NavButton {
+                        text: "USB-Stick oder anderer Ordner …";
+                        clicked => {
+                            root.pick-folder();
+                        }
+                    }
+                }
+            }
+        }
+
+        Panel {
+            horizontal-stretch: 1.5;
+            preferred-width: 0px;
+            min-width: 600px;
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 14px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    StepTitle {
+                        number: "2";
+                        text: "So wird es gedruckt";
+                    }
+
+                    Text {
+                        text: root.has-empty-spots ? "Die gestrichelten Felder bleiben auf dem Papier leer." : "Genau so kommt das Blatt aus dem Drucker.";
+                        color: Theme.soft;
+                        font-size: 16px;
+                        wrap: word-wrap;
+                    }
+
+                    SheetsView {
+                        vertical-stretch: 1;
+                        sheets: root.sheets;
+                        landscape: root.landscape;
+                        empty-text: root.repeat ? "Welches Foto soll mehrmals aufs Blatt?\nBitte links ein Foto anklicken." : "Noch leer.\nBitte links Fotos anklicken.";
+                    }
+                }
+
+                VerticalLayout {
+                    width: 246px;
+                    spacing: 10px;
+                    alignment: start;
+                    Text {
+                        text: root.collage ? "Wie soll das Blatt liegen?" : root.repeat ? "Wie oft aufs Blatt?" : "Wie viele Fotos pro Blatt?";
+                        font-weight: 700;
+                        color: Theme.ink;
+                        wrap: word-wrap;
+                    }
+
+                    if root.collage: HorizontalLayout {
+                        spacing: 8px;
+                        for land in [false, true]: LayoutButton {
+                            horizontal-stretch: 1;
+                            text: land ? "Querformat" : "Hochformat";
+                            landscape: land;
+                            active: root.landscape == land;
+                            clicked => {
+                                root.set-landscape(land);
+                            }
+                        }
+                    }
+                    if !root.collage: Rectangle {
+                        property <[{label: string, value: int, cols: int, rows: int}]> choices: root.repeat ? root.repeats : root.layouts;
+                        height: self.choices.length / 2 * 92px - 8px;
+                        for l[i] in self.choices: LayoutButton {
+                            x: Math.mod(i, 2) * (parent.width + 8px) / 2;
+                            y: Math.floor(i / 2) * 92px;
+                            width: (parent.width - 8px) / 2;
+                            text: l.label;
+                            is-auto: l.value == 0;
+                            cols: l.cols;
+                            rows: l.rows;
+                            active: root.per-sheet == l.value;
+                            clicked => {
+                                root.set-per-sheet(l.value);
+                            }
+                        }
+                    }
+                    if !root.collage: Toggle {
+                        text: "Ein Foto mehrmals";
+                        checked: root.repeat;
+                        clicked => {
+                            root.toggle-repeat();
+                        }
+                    }
+                    if !root.collage && !root.repeat: Toggle {
+                        text: "Alle genau gleich groß";
+                        note: "Ränder werden abgeschnitten";
+                        checked: root.equal-size;
+                        clicked => {
+                            root.toggle-equal-size();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Fotos drucken";
+    icon: @image-url("../assets/icon.svg");
+    preferred-width: 1240px;
+    preferred-height: 800px;
+    // 1920x1080 at 150 % scaling leaves about 1280x640.
+    min-width: 1000px;
+    min-height: 600px;
+    background: Theme.bg;
+    default-font-size: 17px;
+
+    in property <int> mode; // 0 = start screen, 1 = cut out, 2 = collage
+    in property <[Entry]> entries;
+    in property <string> folder-title;
+    in property <bool> can-go-back;
+    in property <string> folder-note;
+    in property <string> selection-text;
+    in property <[image]> sheets;
+    in property <bool> has-empty-spots;
+    in property <int> per-sheet; // 0 = Automatisch
+    in property <bool> repeat;
+    in property <bool> equal-size;
+    in property <bool> landscape;
+    in property <string> print-sub;
+    in property <bool> can-print;
+    in property <bool> printing;
+    in property <string> status;
+    in property <bool> status-is-error;
+    in property <bool> has-selection;
+    in property <bool> can-undo;
+
+    callback choose-mode(int);
+    callback leave-mode();
+    callback open-entry(int);
+    callback go-back();
+    callback pick-folder();
+    callback set-per-sheet(int);
+    callback toggle-repeat();
+    callback toggle-equal-size();
+    callback set-landscape(bool);
+    callback clear();
+    callback undo();
+    callback print();
+
+    if root.mode == 0: VerticalLayout {
+        padding: 32px;
+        spacing: 24px;
+        Text {
+            text: "Was möchten Sie machen?";
+            horizontal-alignment: center;
+            font-size: 36px;
+            font-weight: 700;
+            color: Theme.ink;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: 32px;
+            ModeCard {
+                width: Math.min(480px, (root.width - 96px) / 2);
+                title: "Fotos zum Ausschneiden";
+                text: "Mehrere Fotos auf einem Blatt, so groß wie möglich. Danach mit der Schere ausschneiden.";
+                clicked => {
+                    root.choose-mode(1);
+                }
+                TinySheet {
+                    height: Math.min(parent.height, 320px);
+                    cut-lines: true;
+                    photos: [
+                        { x: 6, y: 4, w: 40, h: 42, sky: #a9d3ee, land: #6fa35b },
+                        { x: 54, y: 4, w: 40, h: 42, sky: #f3c9a5, land: #8a6fa8 },
+                        { x: 6, y: 54, w: 40, h: 42, sky: #cfe3c0, land: #4f86b5 },
+                        { x: 54, y: 54, w: 40, h: 42, sky: #f5dfa0, land: #b5654f },
+                    ];
+                }
+            }
+
+            ModeCard {
+                width: Math.min(480px, (root.width - 96px) / 2);
+                title: "Fertige Collage";
+                text: "Ein schönes ganzes Blatt zum Aufhängen oder Verschenken. Alle Fotos stehen richtig herum.";
+                clicked => {
+                    root.choose-mode(2);
+                }
+                TinySheet {
+                    height: Math.min(parent.height, 320px);
+                    photos: [
+                        { x: 6, y: 4, w: 88, h: 34, sky: #a9d3ee, land: #6fa35b },
+                        { x: 6, y: 40, w: 29, h: 28, sky: #f3c9a5, land: #8a6fa8 },
+                        { x: 38, y: 40, w: 56, h: 28, sky: #cfe3c0, land: #4f86b5 },
+                        { x: 6, y: 70, w: 56, h: 26, sky: #f5dfa0, land: #b5654f },
+                        { x: 65, y: 70, w: 29, h: 26, sky: #a9d3ee, land: #4f7a45 },
+                    ];
+                }
+            }
+        }
+    }
+    if root.mode != 0: WorkScreen {
+        width: 100%;
+        height: 100%;
+        collage: root.mode == 2;
+        entries: root.entries;
+        folder-title: root.folder-title;
+        can-go-back: root.can-go-back;
+        folder-note: root.folder-note;
+        selection-text: root.selection-text;
+        sheets: root.sheets;
+        has-empty-spots: root.has-empty-spots;
+        per-sheet: root.per-sheet;
+        repeat: root.repeat;
+        equal-size: root.equal-size;
+        landscape: root.landscape;
+        print-sub: root.print-sub;
+        can-print: root.can-print;
+        printing: root.printing;
+        status: root.status;
+        status-is-error: root.status-is-error;
+        has-selection: root.has-selection;
+        can-undo: root.can-undo;
+        leave-mode => {
+            root.leave-mode();
+        }
+        open-entry(i) => {
+            root.open-entry(i);
+        }
+        go-back => {
+            root.go-back();
+        }
+        pick-folder => {
+            root.pick-folder();
+        }
+        set-per-sheet(n) => {
+            root.set-per-sheet(n);
+        }
+        toggle-repeat => {
+            root.toggle-repeat();
+        }
+        toggle-equal-size => {
+            root.toggle-equal-size();
+        }
+        set-landscape(l) => {
+            root.set-landscape(l);
+        }
+        clear => {
+            root.clear();
+        }
+        undo => {
+            root.undo();
+        }
+        print => {
+            root.print();
+        }
+    }
+}

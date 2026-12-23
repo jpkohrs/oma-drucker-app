@@ -1,0 +1,33 @@
+[package]
+name = "oma-drucker"
+version = "0.1.0"
+edition = "2024"
+description = "Fotos als Collage auf ein Blatt drucken – einfach, ohne Werbung."
+publish = false
+
+[dependencies]
+slint = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff", "rayon"] }
+rayon = "1"
+rfd = "0.15"
+dirs = "6"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_Xps",
+    "Win32_System_Memory",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build = "1"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+# Decoding/resizing photos is painfully slow unoptimized; keep deps fast in dev builds.
+[profile.dev.package."*"]
+opt-level = 3

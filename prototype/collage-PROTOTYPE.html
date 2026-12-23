@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE — throwaway. Answers: "What should the Oma-Drucker UI look like?"
+  Open by double-clicking this file in a browser. No build, no server, no persistence.
+  Three variants, switch with the bar at the bottom or ?v=a|b|c
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYP – Fotos drucken</title>
+<style id="pagesize">@page{size:A4 portrait;margin:0}</style>
+<style>
+:root{
+  --ink:#1f2933;--soft:#56616d;--line:#cfd6dd;--bg:#f3efe7;--panel:#fff;
+  --accent:#1d63a8;--accent-weak:#e2eefa;--go:#2e7d32;--go-dark:#1d5e22;--paper:#fff;
+}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);font-size:17px;line-height:1.35}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{background:var(--bg);border-radius:12px;padding:14px;min-height:540px;position:relative}
+.app.dragover .sheet{outline:4px dashed var(--accent);outline-offset:4px}
+
+/* header */
+header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+header .title{font-size:22px;font-weight:700;flex:1}
+.proto{font-size:11px;font-weight:700;letter-spacing:.08em;background:#ffd54f;color:#5a4300;padding:2px 6px;border-radius:4px;vertical-align:middle;margin-left:6px}
+
+.panel{background:var(--panel);border-radius:12px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+h2{font-size:19px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+h2 b{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-size:15px}
+h3{font-size:16px;margin:14px 0 6px}
+.hint{color:var(--soft);margin:0 0 10px;font-size:15px}
+.big{font-size:19px;font-weight:600;margin:4px 0 12px}
+
+/* gallery */
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.gallery.big{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}
+.gallery.strip{display:flex;overflow-x:auto;gap:8px;padding-bottom:4px}
+.gallery.strip .thumb{flex:0 0 92px}
+.gallery.flash{animation:flash .9s 2}
+@keyframes flash{50%{box-shadow:0 0 0 4px var(--accent);border-radius:8px}}
+.thumb{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;border:3px solid transparent;background:#e8e4dc;padding:0;display:block;user-select:none}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.thumb.on{border-color:var(--accent)}
+.thumb:not(.on) img{opacity:.9}
+.thumb .badge{position:absolute;top:4px;right:4px;min-width:26px;height:26px;border-radius:13px;background:var(--accent);color:#fff;font-weight:700;display:grid;place-items:center;font-size:14px;box-shadow:0 0 0 2px #fff}
+.thumb.add{border:3px dashed var(--line);background:transparent;display:grid;place-items:center;text-align:center;color:var(--accent);font-weight:600;font-size:14px;cursor:pointer}
+.link{background:none;border:0;color:var(--accent);text-decoration:underline;padding:8px 0;font-size:15px}
+
+/* sheet (screen preview) */
+.sheets{display:flex;flex-direction:column;align-items:center;gap:14px}
+.sheet-wrap{width:100%;margin:0 auto}
+.sheet-wrap.portrait{max-width:300px}
+.sheet-wrap.landscape{max-width:420px}
+.sheet{background:var(--paper);box-shadow:0 2px 10px rgba(0,0,0,.18);box-sizing:border-box;width:100%;padding:3.8%;display:grid;gap:1.9%;position:relative}
+.portrait>.sheet{aspect-ratio:210/297}
+.landscape>.sheet{aspect-ratio:297/210}
+.cell{min-width:0;min-height:0;overflow:hidden;outline:1px dashed #e4e4e4;position:relative;display:flex}
+.cell img{width:100%;height:100%;display:block}
+.cell[data-act]{cursor:pointer}
+.cell[data-act]:hover{outline:3px solid var(--accent-weak)}
+.cell.picked{outline:4px solid var(--accent);z-index:1}
+.cell.empty{display:grid;place-items:center;color:#b9c0c7;font-size:28px;outline:2px dashed #dfe3e7;cursor:pointer}
+.sheet-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--soft);padding:12%;font-size:16px}
+.sheet-label{text-align:center;color:var(--soft);font-size:14px;margin-top:6px}
+.mini>.sheet{padding:5%;gap:3%;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.mini .cell{outline:none}
+.mini .cell.empty{outline:1px dashed #d9dde1}
+
+/* layout picker */
+.layouts{display:flex;flex-wrap:wrap;gap:6px}
+.lay{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;min-width:78px;border:2px solid var(--line);background:#fff;border-radius:10px;font-size:13px;font-weight:600}
+.lay.on{border-color:var(--accent);background:var(--accent-weak)}
+.lay:disabled{opacity:.35;cursor:not-allowed}
+.ico{display:grid;gap:2px;padding:3px;background:#fff;border:1.5px solid #9aa5b1;box-sizing:border-box}
+.ico.portrait{width:24px;height:33px}
+.ico.landscape{width:33px;height:24px}
+.ico i{background:#9aa5b1;border-radius:1px}
+.lay.on .ico{border-color:var(--accent)} .lay.on .ico i{background:var(--accent)}
+.ico.auto{border:0;display:grid;place-items:center;font-size:22px;width:33px;height:33px;background:none}
+
+/* options */
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.toggle{display:flex;align-items:center;gap:8px;border:2px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font-size:15px;font-weight:600}
+.toggle .box{width:22px;height:22px;border:2px solid #9aa5b1;border-radius:5px;display:grid;place-items:center;font-size:14px}
+.toggle.on{border-color:var(--accent);background:var(--accent-weak)}
+.toggle.on .box{background:var(--accent);border-color:var(--accent);color:#fff}
+.seg{display:inline-flex;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.seg button{border:0;background:none;padding:8px 12px;font-size:15px;font-weight:600}
+.seg button+button{border-left:2px solid var(--line)}
+.seg button.on{background:var(--accent);color:#fff}
+.oi{display:inline-block;border:2px solid currentColor;border-radius:2px;margin-right:6px;vertical-align:-2px}.oi.p{width:10px;height:14px}.oi.l{width:14px;height:10px;vertical-align:0}
+
+/* print button */
+.print{display:inline-flex;align-items:center;gap:10px;background:var(--go);color:#fff;border:0;border-radius:12px;padding:12px 22px;font-size:21px;font-weight:700;box-shadow:0 2px 0 var(--go-dark)}
+.print:hover{background:var(--go-dark)}
+.print small{display:block;font-size:13px;font-weight:500;opacity:.9}
+.print:disabled{background:#9aa5a0;box-shadow:none;cursor:not-allowed}
+
+/* variant A */
+.a{display:grid;grid-template-columns:minmax(220px,1fr) 1.35fr;gap:14px;align-items:start}
+@media (max-width:620px){.a{grid-template-columns:1fr}}
+
+/* variant B */
+.stepper{display:flex;list-style:none;padding:0;margin:0 0 14px;gap:6px}
+.stepper li{flex:1;display:flex;align-items:center;gap:8px;padding:10px;border-radius:10px;background:#e6e1d7;color:var(--soft);font-weight:600;font-size:15px;cursor:pointer}
+.stepper li b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#fff;color:var(--soft);flex:none}
+.stepper li.on{background:var(--accent);color:#fff}
+.stepper li.on b{color:var(--accent)}
+.stepper li.done b{background:var(--go);color:#fff}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px}
+.next,.back{border:0;border-radius:12px;padding:12px 24px;font-size:19px;font-weight:700}
+.next{background:var(--accent);color:#fff;margin-left:auto}
+.next:disabled{opacity:.4;cursor:not-allowed}
+.back{background:#fff;border:2px solid var(--line)}
+.count{font-weight:600;color:var(--soft)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.card{border:3px solid transparent;background:#fff;border-radius:12px;padding:10px 10px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700;font-size:15px}
+.card small{font-weight:500;color:var(--soft);font-size:12px}
+.card.on{border-color:var(--accent);background:var(--accent-weak)}
+.card .sheet-wrap.portrait{max-width:80px}.card .sheet-wrap.landscape{max-width:110px}
+.b3{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;align-items:center}
+@media (max-width:620px){.b3{grid-template-columns:1fr}}
+.b3side{display:flex;flex-direction:column;gap:16px;align-items:flex-start}
+.copies{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:600}
+.copies button{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:#fff;font-size:22px;font-weight:700}
+.copies b{min-width:28px;text-align:center;font-size:22px}
+
+/* variant C */
+.c .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.c .stage{background:#e3ded3;border-radius:12px;padding:18px;display:flex;justify-content:center}
+.c .stage .sheet-wrap.portrait{max-width:330px}.c .stage .sheet-wrap.landscape{max-width:470px}
+.banner,.pickbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff7d6;border:2px solid #f0d77a;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-weight:600}
+.pickbar{background:var(--accent-weak);border-color:#a9c8ea}
+.pickbar img{width:44px;height:44px;object-fit:cover;border-radius:6px}
+.banner button,.pickbar button{border:2px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;font-weight:600;font-size:15px}
+.tray{margin-top:12px}
+
+/* variant switcher (prototype chrome, not part of the design) */
+.vbar{position:sticky;top:6px;margin:0 auto 12px;width:fit-content;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;background:#1f2933;color:#fff;padding:6px 8px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.3);font-size:13px;max-width:calc(100% - 24px);z-index:10}
+.vbar button{background:transparent;border:1px solid #52606d;color:#fff;border-radius:8px;padding:4px 10px;font-size:13px}
+.vbar button.on{background:#ffd54f;color:#1f2933;border-color:#ffd54f;font-weight:700}
+.vbar .state{opacity:.75;font-family:ui-monospace,monospace;font-size:11px;padding:0 4px}
+
+/* print */
+#print-root{display:none}
+@media print{
+  body>*:not(#print-root){display:none!important}
+  #print-root{display:block}
+  .psheet{box-sizing:border-box;padding:8mm;display:grid;gap:4mm;break-after:page;overflow:hidden}
+  .pcell{position:relative;overflow:hidden;min-width:0;min-height:0;display:flex}
+  .pcell img{width:100%;height:100%;display:block}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="print-root"></div>
+<script>
+const S={photos:[],sel:[],layout:'auto',repeat:false,repeatId:null,fit:'cover',rotate:true,orient:'portrait',
+  variant:'a',step:1,copies:1,popup:null};
+const LAYOUTS=['auto',1,2,4,6,9];
+const FIXED={1:[1,1],2:[1,2],4:[2,2],6:[2,3],9:[3,3]};
+const $=s=>document.querySelector(s);
+let uid=0;
+
+/* ---------- sample photos (fake, generated) ---------- */
+function svgPhoto(name,w,h,hue){
+  const W=w*200,H=h*200,m=Math.min(W,H);
+  return 'data:image/svg+xml;utf8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${hue},70%,72%)"/><stop offset="1" stop-color="hsl(${hue+30},60%,90%)"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#g)"/><circle cx="${W*.74}" cy="${H*.27}" r="${m*.12}" fill="hsl(${hue+40},95%,88%)"/><path d="M0 ${H*.7} Q ${W*.3} ${H*.5} ${W*.6} ${H*.68} T ${W} ${H*.6} V ${H} H 0Z" fill="hsl(${hue+90},35%,47%)"/><path d="M0 ${H*.84} Q ${W*.4} ${H*.7} ${W} ${H*.87} V ${H} H 0Z" fill="hsl(${hue+110},40%,30%)"/><text x="${W/2}" y="${H*.95}" font-family="sans-serif" font-weight="bold" font-size="${m*.1}" fill="#fff" text-anchor="middle">${name}</text></svg>`);
+}
+function addPhoto(src,w,h,name){const p={id:++uid,src,w,h,name};S.photos.push(p);return p}
+[['Garten',3,2,95],['Enkelin',2,3,20],['Hochzeit',3,2,330],['Minka',1,1,40],
+ ['Urlaub',3,2,200],['Geburtstag',2,3,0],['Weihnachten',3,2,140],['Opa',2,3,260]]
+  .forEach(([n,w,h,hue])=>addPhoto(svgPhoto(n,w,h,hue),w,h,n));
+S.sel=[1,2,3];
+const byId=id=>S.photos.find(p=>p.id===id);
+
+/* ---------- layout logic ---------- */
+const dims=()=>S.orient==='portrait'?[210,297]:[297,210];
+function fixedGrid(n){const [c,r]=FIXED[n];return S.orient==='landscape'?[r,c]:[c,r]}
+// Auto: try every column count, pick the grid where an average photo gets the most area.
+function bestGrid(ids){
+  const n=Math.max(ids.length,1),[W,H]=dims();
+  const a=ids.length?ids.reduce((s,id)=>{const p=byId(id);return s+p.w/p.h},0)/ids.length:1.5;
+  let best=[1,1],bs=-1;
+  for(let c=1;c<=n;c++){
+    const r=Math.ceil(n/c); if(c>1&&(c-1)*r>=n)continue;
+    const cw=(W-16-(c-1)*4)/c,ch=(H-16-(r-1)*4)/r,s=Math.max(...(S.rotate?[a,1/a]:[a]).map(x=>{const w=Math.min(cw,ch*x);return w*w/x}));
+    if(s>bs*1.001){bs=s;best=[c,r]}
+  }
+  return best;
+}
+function pages(layout=S.layout){
+  if(S.repeat){
+    const id=S.repeatId??S.sel[0]??null, L=layout==='auto'?4:layout, [c,r]=fixedGrid(L);
+    return [{c,r,items:id!=null?Array(L).fill(id):[]}];
+  }
+  const ids=S.sel,out=[];
+  if(layout==='auto'){
+    if(!ids.length)return [{c:1,r:1,items:[]}];
+    const np=Math.ceil(ids.length/12),per=Math.ceil(ids.length/np);
+    for(let i=0;i<ids.length;i+=per){const ch=ids.slice(i,i+per),[c,r]=bestGrid(ch);out.push({c,r,items:ch})}
+    return out;
+  }
+  const [c,r]=fixedGrid(layout);
+  for(let i=0;i<Math.max(ids.length,1);i+=layout)out.push({c,r,items:ids.slice(i,i+layout)});
+  return out;
+}
+// Photos are always turned to match their spot: portrait photo in a wide spot is rotated 90°, and vice versa.
+function cellAspect(p){const [W,H]=dims();return ((W-16-(p.c-1)*4)/p.c)/((H-16-(p.r-1)*4)/p.r)}
+function imgTag(ph,ca){
+  const rot=S.rotate&&ph.w!==ph.h&&Math.abs(Math.log(ca))>0.02&&(ph.w>ph.h)!==(ca>1);
+  const st=rot?`position:absolute;left:50%;top:50%;width:${100/ca}%;height:${100*ca}%;transform:translate(-50%,-50%) rotate(90deg);`:'';
+  return `<img src="${ph.src}" style="${st}object-fit:${S.fit}" alt="" draggable="false">`;
+}
+const layoutLabel=L=>L==='auto'?'Automatisch':`${L} pro Blatt`;
+const blatt=n=>n===1?'1 Blatt':`${n} Blätter`;
+
+/* ---------- pieces ---------- */
+function sheetHTML(p,o={}){
+  const n=p.c*p.r,empty=!p.items.length&&!o.mini,ca=cellAspect(p);let cells='';
+  if(empty) cells=`<div class="sheet-empty">${S.repeat?'Welches Foto soll sich wiederholen?<br>Bitte ein Foto antippen.':'Noch leer.<br>Fotos antippen<br>oder hierher ziehen.'}</div>`;
+  else for(let k=0;k<n;k++){
+    const id=p.items[k];
+    if(id!=null){
+      const picked=S.popup&&S.popup.k===k&&S.popup.pi===o.pi;
+      cells+=`<div class="cell${picked?' picked':''}" ${o.interactive?`data-act="pick" data-k="${k}" data-pi="${o.pi}" data-id="${id}"`:''}>${imgTag(byId(id),ca)}</div>`;
+    } else cells+=o.mini?`<div class="cell empty"></div>`:`<div class="cell empty" data-act="addslot" title="Platz für ein weiteres Foto">+</div>`;
+  }
+  const grid=empty?'':`grid-template-columns:repeat(${p.c},1fr);grid-template-rows:repeat(${p.r},1fr)`;
+  return `<div class="sheet-wrap ${S.orient}${o.mini?' mini':''}"><div class="sheet" style="${grid}">${cells}</div>${o.label?`<div class="sheet-label">${o.label}</div>`:''}</div>`;
+}
+const sheets=(ps,o={})=>`<div class="sheets">${ps.map((p,i)=>sheetHTML(p,{...o,pi:i,label:ps.length>1?`Blatt ${i+1} von ${ps.length}`:''})).join('')}</div>`;
+
+function gallery(cls=''){
+  const rid=S.repeatId??S.sel[0];
+  return `<div class="gallery ${cls}">${S.photos.map(p=>{
+    const i=S.sel.indexOf(p.id),on=S.repeat?rid===p.id:i>=0;
+    return `<div class="thumb${on?' on':''}" role="button" tabindex="0" data-act="toggle" data-id="${p.id}" draggable="true" title="${p.name}"><img src="${p.src}" alt="${p.name}">${on?`<span class="badge">${S.repeat?'🔁':i+1}</span>`:''}</div>`;
+  }).join('')}<label class="thumb add"><input type="file" accept="image/*" multiple hidden data-file><span>＋<br>Fotos<br>holen</span></label></div>`;
+}
+function layoutIcon(L){
+  if(L==='auto')return `<span class="ico auto">✨</span>`;
+  const [c,r]=fixedGrid(L);
+  return `<span class="ico ${S.orient}" style="grid-template-columns:repeat(${c},1fr);grid-template-rows:repeat(${r},1fr)">${'<i></i>'.repeat(L)}</span>`;
+}
+const layoutPicker=()=>`<div class="layouts">${LAYOUTS.map(L=>`<button class="lay${S.layout===L?' on':''}" data-act="layout" data-v="${L}" ${S.repeat&&L==='auto'?'disabled':''}>${layoutIcon(L)}<span>${layoutLabel(L)}</span></button>`).join('')}</div>`;
+function options({repeat=true}={}){
+  return `<div class="opts">
+    ${repeat?`<button class="toggle${S.repeat?' on':''}" data-act="repeat"><span class="box">${S.repeat?'✓':''}</span>Ein Foto mehrmals</button>`:''}
+    <button class="toggle${S.rotate?' on':''}" data-act="rotate"><span class="box">${S.rotate?'✓':''}</span>Fotos passend drehen</button>
+    <div class="seg"><button class="${S.fit==='cover'?'on':''}" data-act="fit" data-v="cover">Platz ausfüllen</button><button class="${S.fit==='contain'?'on':''}" data-act="fit" data-v="contain">Ganzes Foto</button></div>
+    <div class="seg"><button class="${S.orient==='portrait'?'on':''}" data-act="orient" data-v="portrait"><span class="oi p"></span>Hochformat</button><button class="${S.orient==='landscape'?'on':''}" data-act="orient" data-v="landscape"><span class="oi l"></span>Querformat</button></div>
+  </div>`;
+}
+function printBtn(ps){
+  const n=ps.filter(p=>p.items.length).length*S.copies;
+  return `<button class="print" data-act="print" ${n?'':'disabled'}>🖨️<span>Drucken<small>${n?blatt(n):'erst Fotos wählen'}</small></span></button>`;
+}
+const header=(right='')=>`<header><span class="title">🖼️ Fotos drucken <span class="proto">PROTOTYP</span></span>${right}</header>`;
+
+/* ---------- variant A: two columns, everything visible ---------- */
+function renderA(){
+  const ps=pages();
+  return header(printBtn(ps))+`<div class="a">
+  <section class="panel"><h2><b>1</b>Fotos auswählen</h2>
+    <p class="hint">${S.repeat?'Tippen Sie das Foto an, das wiederholt werden soll.':'Antippen = auswählen. Nochmal antippen = weg.'}</p>
+    ${gallery()}
+    ${S.sel.length&&!S.repeat?`<button class="link" data-act="clear">Alle abwählen</button>`:''}
+  </section>
+  <section class="panel"><h2><b>2</b>So wird es gedruckt</h2>
+    <p class="hint">Genau so kommt das Blatt aus dem Drucker.</p>
+    ${sheets(ps)}
+    <h3>Wie viele Fotos pro Blatt?</h3>${layoutPicker()}${options()}
+  </section></div>`;
+}
+
+/* ---------- variant B: step by step wizard ---------- */
+function renderB(){
+  const steps=['Fotos auswählen','Anordnung','Drucken'];
+  let h=header()+`<ol class="stepper">${steps.map((t,i)=>`<li class="${S.step===i+1?'on':S.step>i+1?'done':''}" data-act="step" data-v="${i+1}"><b>${S.step>i+1?'✓':i+1}</b>${t}</li>`).join('')}</ol>`;
+  if(S.step===1){
+    h+=`<div class="panel"><p class="big">Welche Fotos möchten Sie drucken?</p>${gallery('big')}</div>
+    <div class="nav"><span class="count">${S.sel.length===1?'1 Foto':S.sel.length+' Fotos'} ausgewählt</span><button class="next" data-act="step" data-v="2" ${S.sel.length?'':'disabled'}>Weiter →</button></div>`;
+  } else if(S.step===2){
+    const Ls=LAYOUTS.filter(L=>!(S.repeat&&L==='auto'));
+    h+=`<div class="panel"><p class="big">Wie sollen die Fotos aufs Blatt? Tippen Sie an, was Ihnen gefällt.</p>
+    <div class="cards">${Ls.map(L=>{const ps=pages(L);return `<button class="card${S.layout===L?' on':''}" data-act="layout" data-v="${L}">${sheetHTML(ps[0],{mini:true})}<span>${layoutLabel(L)}</span><small>${blatt(ps.length)}</small></button>`}).join('')}</div>
+    ${options()}
+    ${S.repeat?`<h3>Welches Foto wiederholen?</h3>${gallery('strip')}`:''}</div>
+    <div class="nav"><button class="back" data-act="step" data-v="1">← Zurück</button><button class="next" data-act="step" data-v="3">Weiter →</button></div>`;
+  } else {
+    const ps=pages();
+    h+=`<div class="panel b3"><div>${sheets(ps)}</div><div class="b3side">
+      <p class="big">So wird es gedruckt.</p>
+      <div class="copies">Wie oft? <button data-act="copies" data-v="-1">−</button><b>${S.copies}</b><button data-act="copies" data-v="1">+</button></div>
+      ${printBtn(ps)}</div></div>
+    <div class="nav"><button class="back" data-act="step" data-v="2">← Zurück</button></div>`;
+  }
+  return h;
+}
+
+/* ---------- variant C: the sheet is the app ---------- */
+function renderC(){
+  const ps=pages(),pp=S.popup&&byId(S.popup.id);
+  return header(printBtn(ps))+`<div class="c">
+    <div class="toolbar">${layoutPicker()}</div>
+    ${S.repeat?`<div class="banner">🔁 Ein Foto wird wiederholt. <button data-act="repeat">Wieder alle Fotos zeigen</button></div>`:''}
+    ${pp?`<div class="pickbar"><img src="${pp.src}" alt="">Dieses Foto:
+      ${S.repeat?'':`<button data-act="fillwith" data-id="${pp.id}">🔁 Ganzes Blatt damit füllen</button><button data-act="remove" data-id="${pp.id}">✖ Vom Blatt nehmen</button>`}
+      <button data-act="unpick">Fertig</button></div>`:''}
+    <div class="stage">${sheets(ps,{interactive:true})}</div>
+    ${options({repeat:false})}
+    <div class="tray panel"><p class="hint">Ihre Fotos – antippen oder auf das Blatt ziehen. Foto auf dem Blatt antippen für mehr.</p>${gallery('strip')}</div>
+  </div>`;
+}
+
+function vbar(){
+  const ps=pages(),p=ps[0];
+  return `<div class="vbar">${[['a','A · Zwei Spalten'],['b','B · Schritt für Schritt'],['c','C · Nur das Blatt']].map(([k,t])=>`<button class="${S.variant===k?'on':''}" data-act="variant" data-v="${k}">${t}</button>`).join('')}
+  <span class="state">${S.repeat?'wiederholen':S.sel.length+' Fotos'} · ${S.layout==='auto'?'auto':S.layout+'/Blatt'} ${p.c}×${p.r} · ${blatt(ps.length)} · ${S.orient==='portrait'?'hoch':'quer'} · ${S.fit==='cover'?'ausfüllen':'ganz'} · ${S.rotate?'drehen':'nicht drehen'}</span></div>`;
+}
+
+function render(){
+  const body={a:renderA,b:renderB,c:renderC}[S.variant]();
+  $('#root').innerHTML=`<div class="app">${vbar()}${body}</div>`;
+}
+
+/* ---------- print: real A4 pages in mm ---------- */
+function doPrint(){
+  const ps=pages(),[W,H]=dims();let h='';
+  for(let k=0;k<S.copies;k++)for(const p of ps){
+    if(!p.items.length)continue;
+    h+=`<div class="psheet" style="width:${W}mm;height:${H-0.5}mm;grid-template-columns:repeat(${p.c},1fr);grid-template-rows:repeat(${p.r},1fr)">${p.items.map(id=>`<div class="pcell">${imgTag(byId(id),cellAspect(p))}</div>`).join('')}</div>`;
+  }
+  $('#print-root').innerHTML=h;
+  $('#pagesize').textContent=`@page{size:A4 ${S.orient};margin:0}`;
+  window.print();
+}
+
+/* ---------- events ---------- */
+function flash(){const g=$('.gallery');if(!g)return;g.classList.remove('flash');void g.offsetWidth;g.classList.add('flash');g.scrollIntoView({behavior:'smooth',block:'nearest'})}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');if(!t||t.disabled)return;
+  const a=t.dataset.act,v=t.dataset.v,id=+t.dataset.id;
+  switch(a){
+    case 'toggle': if(S.repeat)S.repeatId=id;else{const i=S.sel.indexOf(id);i>=0?S.sel.splice(i,1):S.sel.push(id)}S.popup=null;break;
+    case 'layout': S.layout=v==='auto'?'auto':+v;break;
+    case 'repeat': S.repeat=!S.repeat;if(S.repeat){if(S.layout==='auto')S.layout=4;S.repeatId=S.repeatId??S.sel[0]??null}S.popup=null;break;
+    case 'fit': S.fit=v;break;
+    case 'rotate': S.rotate=!S.rotate;break;
+    case 'orient': S.orient=v;break;
+    case 'clear': S.sel=[];break;
+    case 'step': if(+v>1&&!S.sel.length)return;S.step=+v;break;
+    case 'copies': S.copies=Math.max(1,Math.min(20,S.copies+(+v)));break;
+    case 'pick': S.popup=S.popup&&S.popup.k===+t.dataset.k&&S.popup.pi===+t.dataset.pi?null:{k:+t.dataset.k,pi:+t.dataset.pi,id};break;
+    case 'unpick': S.popup=null;break;
+    case 'remove': S.sel=S.sel.filter(x=>x!==id);S.popup=null;break;
+    case 'fillwith': S.repeat=true;S.repeatId=id;if(S.layout==='auto')S.layout=4;S.popup=null;break;
+    case 'addslot': flash();return;
+    case 'print': doPrint();return;
+    case 'variant': S.variant=v;S.popup=null;try{const u=new URL(location.href);u.searchParams.set('v',v);history.replaceState(null,'',u)}catch(_){}break;
+  }
+  render();
+});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.thumb[data-act]')){e.preventDefault();e.target.click()}});
+function addFiles(files){
+  [...files].filter(f=>f.type.startsWith('image/')).forEach(f=>{
+    const url=URL.createObjectURL(f),img=new Image();
+    img.onload=()=>{const p=addPhoto(url,img.naturalWidth,img.naturalHeight,f.name);if(S.repeat)S.repeatId=p.id;else S.sel.push(p.id);render()};
+    img.src=url;
+  });
+}
+document.addEventListener('change',e=>{if(e.target.matches('[data-file]'))addFiles(e.target.files)});
+document.addEventListener('dragstart',e=>{const t=e.target.closest('.thumb[data-id]');if(t)e.dataTransfer.setData('text/x-photo',t.dataset.id)});
+let dragT;
+document.addEventListener('dragover',e=>{const app=e.target.closest('.app');if(!app)return;e.preventDefault();app.classList.add('dragover');clearTimeout(dragT);dragT=setTimeout(()=>app.classList.remove('dragover'),150)});
+document.addEventListener('drop',e=>{
+  if(!e.target.closest('.app'))return;e.preventDefault();
+  if(e.dataTransfer.files.length)return addFiles(e.dataTransfer.files);
+  const id=+e.dataTransfer.getData('text/x-photo');if(!id)return;
+  if(S.repeat)S.repeatId=id;else if(!S.sel.includes(id))S.sel.push(id);
+  render();
+});
+
+try{const v=new URL(location.href).searchParams.get('v');if(['a','b','c'].includes(v))S.variant=v}catch(_){}
+render();
+</script>
+</body>
+</html>
